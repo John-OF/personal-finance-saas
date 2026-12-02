@@ -29,9 +29,14 @@ export type ModuleId = (typeof MODULE_IDS)[number]
 
 /**
  * Modules that only work with another one: debt payments and loans are transactions of an
- * account, so debts needs finances.
+ * account, the emergency fund is measured against the spending and budgets against the expenses,
+ * so all of them need finances.
  */
-export const MODULE_REQUIREMENTS: Partial<Record<ModuleId, ModuleId>> = { debts: 'finances' }
+export const MODULE_REQUIREMENTS: Partial<Record<ModuleId, ModuleId>> = {
+  debts: 'finances',
+  savings: 'finances',
+  budgets: 'finances',
+}
 
 /** The first module turned on without the one it needs, or null. */
 export function missingModuleRequirement(modules: readonly ModuleId[]) {

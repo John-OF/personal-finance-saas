@@ -140,7 +140,7 @@ export const profileUpdateSchema = z
       .min(1, { error: 'Activa al menos un módulo.' })
       .refine((ids) => new Set(ids).size === ids.length, { error: 'Hay módulos repetidos.' })
       .refine((ids) => missingModuleRequirement(ids) === null, {
-        error: 'Deudas y préstamos necesita Cuentas y movimientos: actívalo también.',
+        error: 'Deudas, Ahorro y Presupuestos necesitan Cuentas y movimientos: actívalo también.',
       })
       .optional(),
     theme: themePreferenceSchema.optional(),

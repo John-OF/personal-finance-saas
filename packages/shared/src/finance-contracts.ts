@@ -182,7 +182,9 @@ export interface Transaction {
   loanId: string | null
   /** Debt payments and loan collections: the part of the amount that is interest; 0 otherwise. */
   interestCents: number
-  /** What a debt or loan transaction is about: the debt's name or the borrower's. */
+  /** Transfers made by a goal's contribution; they are changed from the goal. */
+  goalId: string | null
+  /** What a linked transaction is about: the debt's name, the borrower's or the goal's. */
   linkLabel: string | null
 }
 
