@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
   isCurrencyCode,
   isTimeZone,
+  missingModuleRequirement,
   MODULE_IDS,
   themePreferenceSchema,
   type ModuleId,
@@ -138,6 +139,9 @@ export const profileUpdateSchema = z
       .array(z.enum(MODULE_IDS))
       .min(1, { error: 'Activa al menos un módulo.' })
       .refine((ids) => new Set(ids).size === ids.length, { error: 'Hay módulos repetidos.' })
+      .refine((ids) => missingModuleRequirement(ids) === null, {
+        error: 'Deudas y préstamos necesita Cuentas y movimientos: actívalo también.',
+      })
       .optional(),
     theme: themePreferenceSchema.optional(),
     completeOnboarding: z.literal(true).optional(),

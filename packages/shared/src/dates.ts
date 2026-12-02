@@ -65,6 +65,17 @@ export function addMonths(month: string, months: number) {
   return `${String(Math.floor(index / 12)).padStart(4, '0')}-${String((index % 12) + 1).padStart(2, '0')}`
 }
 
+/**
+ * The same day `months` months later (or earlier). A day the target month does not have becomes
+ * its last day: January 31 plus one month is February 28 (29 in a leap year).
+ */
+export function addMonthsToDate(date: string, months: number) {
+  const target = addMonths(monthOf(date), months)
+  const { to: lastDay } = monthRange(target)
+  const day = Math.min(Number(date.slice(8, 10)), Number(lastDay.slice(8, 10)))
+  return `${target}-${String(day).padStart(2, '0')}`
+}
+
 /** First and last day of a month. */
 export function monthRange(month: string) {
   return { from: `${month}-01`, to: addDays(`${addMonths(month, 1)}-01`, -1) }

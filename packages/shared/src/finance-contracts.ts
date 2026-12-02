@@ -176,11 +176,21 @@ export interface Transaction {
   /** Income and expenses only. */
   categoryId: string | null
   note: string
+  /** Debt kinds only. */
+  debtId: string | null
+  /** Loan kinds only. */
+  loanId: string | null
+  /** Debt payments and loan collections: the part of the amount that is interest; 0 otherwise. */
+  interestCents: number
+  /** What a debt or loan transaction is about: the debt's name or the borrower's. */
+  linkLabel: string | null
 }
 
 export interface TransactionTotals {
   count: number
+  /** Income plus the interest collected on loans. */
   incomeCents: number
+  /** Expenses plus the interest paid on debts. */
   expenseCents: number
 }
 
@@ -199,10 +209,18 @@ export const monthSummaryQuerySchema = z.strictObject({ month: monthKeySchema })
 
 export interface MonthSummary {
   month: string
+  /** Income by category plus `loanInterestCents`. */
   incomeCents: number
+  /** Expenses by category plus `debtInterestCents`. */
   expenseCents: number
+  /** Interest paid on debts: an expense with no category. */
+  debtInterestCents: number
+  /** What the debt payments took off the debts: not an expense, but money that went out. */
+  debtPrincipalCents: number
+  /** Interest collected on loans: income with no category. */
+  loanInterestCents: number
   /** Totals per category, largest first. */
   categories: { categoryId: string; kind: CategoryKind; totalCents: number }[]
-  /** Days of the month with income or expenses, in order. */
+  /** Days of the month with income or expenses (interest included), in order. */
   days: { date: string; incomeCents: number; expenseCents: number }[]
 }

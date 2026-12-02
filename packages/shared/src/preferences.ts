@@ -27,6 +27,21 @@ export const MODULE_IDS = [
 ] as const
 export type ModuleId = (typeof MODULE_IDS)[number]
 
+/**
+ * Modules that only work with another one: debt payments and loans are transactions of an
+ * account, so debts needs finances.
+ */
+export const MODULE_REQUIREMENTS: Partial<Record<ModuleId, ModuleId>> = { debts: 'finances' }
+
+/** The first module turned on without the one it needs, or null. */
+export function missingModuleRequirement(modules: readonly ModuleId[]) {
+  for (const module of modules) {
+    const required = MODULE_REQUIREMENTS[module]
+    if (required && !modules.includes(required)) return { module, required }
+  }
+  return null
+}
+
 function supported(kind: 'currency' | 'timeZone') {
   return typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf(kind) : null
 }
