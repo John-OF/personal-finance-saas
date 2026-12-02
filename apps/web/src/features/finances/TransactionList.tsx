@@ -1,15 +1,31 @@
-import { BALANCE_SIGN, type Account, type Category, type Transaction } from '@pf/shared'
+import {
+  BALANCE_SIGN,
+  type Account,
+  type Category,
+  type Transaction,
+  type TransactionKind,
+} from '@pf/shared'
 import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { capitalize, dayName, longDate } from '../../lib/labels'
 import { useMoney } from '../../lib/use-money'
-import { transactionTitle } from './labels'
+import { linkPath, transactionTitle } from './labels'
 
-const amountColor = {
+/** Income in green and expenses in red; money that only changes place, in the text color. */
+const amountColor: Record<TransactionKind, string> = {
   income: 'text-success',
   expense: 'text-destructive',
   transfer: 'text-foreground',
-} as const
+  debt_disbursement: 'text-foreground',
+  debt_payment: 'text-destructive',
+  loan_disbursement: 'text-foreground',
+  loan_collection: 'text-success',
+}
+
+/** The money borrowed or lent is changed or removed from its debt or loan, not from here. */
+const followsItsLink = (transaction: Transaction) =>
+  transaction.kind === 'debt_disbursement' || transaction.kind === 'loan_disbursement'
 
 /**
  * Transactions by day, newest first. A row opens to Editar / Borrar, so a tap on a phone does not
@@ -54,8 +70,12 @@ export function TransactionList({
           <ul>
             {items.map((transaction) => {
               const isOpen = open === transaction.id
+              const path = linkPath(transaction)
               const details = [
                 transaction.note,
+                transaction.interestCents > 0
+                  ? `${money(transaction.interestCents)} de interés`
+                  : undefined,
                 transaction.kind !== 'transfer' && several
                   ? accounts.get(transaction.accountId)?.name
                   : undefined,
@@ -109,7 +129,15 @@ export function TransactionList({
                   )}
                   {isOpen && (
                     <div className="flex gap-1.5 px-4 pb-3">
-                      {onEdit && (
+                      {path && (
+                        <Link
+                          to={path}
+                          className="flex h-9 items-center rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted"
+                        >
+                          {transaction.debtId ? 'Ver la deuda' : 'Ver el préstamo'}
+                        </Link>
+                      )}
+                      {onEdit && !path && (
                         <button
                           type="button"
                           onClick={() => {
@@ -121,7 +149,7 @@ export function TransactionList({
                           Editar
                         </button>
                       )}
-                      {onDelete && (
+                      {onDelete && !followsItsLink(transaction) && (
                         <button
                           type="button"
                           onClick={() => {

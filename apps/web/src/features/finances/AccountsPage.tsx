@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { LoadError } from '../../components/ui/load-error'
 import { useToast } from '../../components/ui/toast-context'
 import { useMoney } from '../../lib/use-money'
+import { useOutstanding } from '../debts/use-debts-data'
 import { describeFailure } from '../auth/submit'
 import { AccountForm } from './AccountForm'
 import { financeApi } from './api'
@@ -15,6 +16,7 @@ const cardClass = 'flex flex-col gap-4 rounded-2xl border border-border bg-card 
 /** /accounts: where the money is (plan §3.2). */
 export function AccountsPage() {
   const { data, error, reload } = useFinanceData()
+  const { enabled: withDebts, outstanding } = useOutstanding()
   const { money } = useMoney()
   const toast = useToast()
   const [adding, setAdding] = useState(false)
@@ -26,7 +28,8 @@ export function AccountsPage() {
 
   const open = data.accounts.filter(({ archived }) => !archived)
   const archived = data.accounts.filter((account) => account.archived)
-  const netWorth = netWorthCents(data.accounts)
+  // With the debts module, the net worth also subtracts debts and adds money lent.
+  const netWorth = outstanding ? netWorthCents(data.accounts, outstanding) : null
 
   async function setArchived(account: Account, value: boolean) {
     try {
@@ -157,10 +160,13 @@ export function AccountsPage() {
             Patrimonio neto
           </span>
           <span
-            className={`font-heading text-2xl font-bold tabular-nums ${netWorth < 0 ? 'text-destructive' : ''}`}
+            className={`font-heading text-2xl font-bold tabular-nums ${netWorth !== null && netWorth < 0 ? 'text-destructive' : ''}`}
           >
-            {money(netWorth)}
+            {netWorth === null ? '…' : money(netWorth)}
           </span>
+          {withDebts && (
+            <span className="block text-xs text-muted-foreground">con deudas y préstamos</span>
+          )}
         </p>
       </div>
 

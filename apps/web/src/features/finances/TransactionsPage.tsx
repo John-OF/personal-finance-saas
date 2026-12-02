@@ -1,11 +1,16 @@
 import {
+  BALANCE_SIGN,
+  EVERYDAY_TRANSACTION_KINDS,
+  isEverydayKind,
   isMonthKey,
   monthOf,
   monthRange,
   parseAmountToCents,
+  TRANSACTION_KINDS,
   TRANSACTION_SEARCH_MAX_LENGTH,
   transactionInputSchema,
   formErrors,
+  type EverydayTransactionKind,
   type Transaction,
   type TransactionKind,
   type TransactionsQuery,
@@ -16,27 +21,19 @@ import { useMe } from '../../app/me-context'
 import { LoadError } from '../../components/ui/load-error'
 import { useToast } from '../../components/ui/toast-context'
 import { amountText, dayLabel } from '../../lib/labels'
+import { moduleEnabled } from '../../lib/modules'
 import { useMoney } from '../../lib/use-money'
 import { useToday } from '../../lib/use-today'
 import { describeFailure } from '../auth/submit'
 import { financeApi } from './api'
 import { FirstAccount } from './FirstAccount'
-import { KIND_NOUNS, transactionTitle } from './labels'
+import { KIND_FILTER_LABELS, KIND_NOUNS, transactionTitle } from './labels'
 import { MonthNav } from './MonthNav'
+import { defaultAccountId, rememberAccount } from './remembered-account'
 import { TransactionForm, type TransactionDraft } from './TransactionForm'
 import { TransactionList } from './TransactionList'
 import { byId, useFinanceData, type FinanceData } from './use-finance-data'
 import { useTransactionList } from './use-transaction-list'
-
-const ACCOUNT_KEY = 'libreta:finances:account'
-
-function rememberedAccount() {
-  try {
-    return localStorage.getItem(ACCOUNT_KEY)
-  } catch {
-    return null
-  }
-}
 
 function scrollIntoView(id: string) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -65,7 +62,7 @@ const NO_FILTERS: Filters = { kind: '', accountId: '', categoryId: '', q: '', al
 const selectClass = 'h-11 min-w-0 rounded-xl border border-border bg-card px-3 text-base'
 
 function TransactionsView({ data, reloadData }: { data: FinanceData; reloadData: () => void }) {
-  const { timezone } = useMe().me.profile
+  const { timezone, enabledModules } = useMe().me.profile
   const { money, signed, locale } = useMoney()
   const toast = useToast()
   const today = useToday(timezone)
@@ -106,17 +103,12 @@ function TransactionsView({ data, reloadData }: { data: FinanceData; reloadData:
   }
 
   // The quick entry.
-  const openAccounts = data.accounts.filter(({ archived }) => !archived)
-  const defaultAccountId = () => {
-    const remembered = rememberedAccount()
-    return openAccounts.find(({ id }) => id === remembered)?.id ?? openAccounts[0]?.id ?? ''
-  }
-  const emptyDraft = (kind: TransactionKind = 'expense'): TransactionDraft => ({
+  const emptyDraft = (kind: EverydayTransactionKind = 'expense'): TransactionDraft => ({
     editingId: null,
     kind,
     amount: '',
     date: today,
-    accountId: defaultAccountId(),
+    accountId: defaultAccountId(data.accounts),
     toAccountId: '',
     categoryId: '',
     note: '',
@@ -165,11 +157,7 @@ function TransactionsView({ data, reloadData }: { data: FinanceData; reloadData:
       const saved = draft.editingId
         ? await financeApi.updateTransaction(draft.editingId, transactionInputSchema.parse(input))
         : await financeApi.createTransaction(transactionInputSchema.parse(input))
-      try {
-        localStorage.setItem(ACCOUNT_KEY, saved.accountId)
-      } catch {
-        // Without storage the first account is offered next time.
-      }
+      rememberAccount(saved.accountId)
       toast(
         draft.editingId
           ? 'Cambios guardados'
@@ -190,7 +178,7 @@ function TransactionsView({ data, reloadData }: { data: FinanceData; reloadData:
     const amount =
       transaction.kind === 'transfer'
         ? money(transaction.amountCents)
-        : signed(transaction.amountCents, transaction.kind === 'income' ? 1 : -1)
+        : signed(transaction.amountCents, BALANCE_SIGN[transaction.kind])
     return `${amount} · ${transactionTitle(transaction, accounts, categories)}`
   }
 
@@ -215,6 +203,8 @@ function TransactionsView({ data, reloadData }: { data: FinanceData; reloadData:
   }
 
   function edit(transaction: Transaction) {
+    // Debt and loan transactions are edited from their page (TransactionList links there).
+    if (!isEverydayKind(transaction.kind)) return
     setDraft({
       editingId: transaction.id,
       kind: transaction.kind,
@@ -229,6 +219,10 @@ function TransactionsView({ data, reloadData }: { data: FinanceData; reloadData:
     focusForm()
   }
 
+  // Debt and loan kinds only with the module (their transactions stay in the list regardless).
+  const filterKinds = moduleEnabled(enabledModules, 'debts')
+    ? TRANSACTION_KINDS
+    : EVERYDAY_TRANSACTION_KINDS
   const filterCategories = data.categories.filter(
     ({ kind }) => !filters.kind || filters.kind === kind,
   )
@@ -287,9 +281,11 @@ function TransactionsView({ data, reloadData }: { data: FinanceData; reloadData:
             className={selectClass}
           >
             <option value="">Todos los tipos</option>
-            <option value="expense">Gastos</option>
-            <option value="income">Ingresos</option>
-            <option value="transfer">Entre cuentas</option>
+            {filterKinds.map((kind) => (
+              <option key={kind} value={kind}>
+                {KIND_FILTER_LABELS[kind]}
+              </option>
+            ))}
           </select>
           <select
             aria-label="Cuenta"
@@ -304,7 +300,7 @@ function TransactionsView({ data, reloadData }: { data: FinanceData; reloadData:
               </option>
             ))}
           </select>
-          {filters.kind !== 'transfer' && (
+          {(filters.kind === '' || filters.kind === 'income' || filters.kind === 'expense') && (
             <select
               aria-label="Categoría"
               value={filters.categoryId}

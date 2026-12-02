@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   HandCoins,
   House,
+  Scale,
   Settings,
   ShieldCheck,
   type LucideIcon,
@@ -24,6 +25,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Inicio', icon: House, end: true },
   { to: '/transactions', label: 'Movimientos', icon: ArrowLeftRight, module: 'finances' },
+  { to: '/debts', label: 'Deudas', icon: Scale, module: 'debts' },
   { to: '/commission', label: 'Comisión', icon: HandCoins, module: 'commission' },
   { to: '/admin', label: 'Administración', icon: ShieldCheck, adminOnly: true },
   { to: '/settings', label: 'Ajustes', icon: Settings },

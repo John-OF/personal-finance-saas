@@ -22,6 +22,7 @@ import { MonthNav } from './MonthNav'
 import { QuickAddButton } from './QuickAddButton'
 import { TransactionList } from './TransactionList'
 import { byId, useFinanceData, type FinanceData } from './use-finance-data'
+import { useOutstanding } from '../debts/use-debts-data'
 
 const cardClass = 'flex flex-col gap-3 rounded-2xl border border-border bg-card p-4'
 
@@ -51,7 +52,9 @@ function Summary({ data }: { data: FinanceData }) {
   const accounts = useMemo(() => byId(data.accounts), [data.accounts])
   const categories = useMemo(() => byId(data.categories), [data.categories])
   const openAccounts = data.accounts.filter(({ archived }) => !archived)
-  const netWorth = netWorthCents(data.accounts)
+  const debts = useOutstanding()
+  // With the debts module, the net worth waits for them rather than jumping when they arrive.
+  const netWorth = debts.outstanding ? netWorthCents(data.accounts, debts.outstanding) : null
 
   return (
     <div className="flex flex-col gap-4">
@@ -64,9 +67,9 @@ function Summary({ data }: { data: FinanceData }) {
             Patrimonio neto
           </span>
           <span
-            className={`font-heading text-2xl font-bold tabular-nums ${netWorth < 0 ? 'text-destructive' : ''}`}
+            className={`font-heading text-2xl font-bold tabular-nums ${netWorth !== null && netWorth < 0 ? 'text-destructive' : ''}`}
           >
-            {money(netWorth)}
+            {netWorth === null ? '…' : money(netWorth)}
           </span>
         </p>
       </div>
@@ -115,6 +118,33 @@ function Summary({ data }: { data: FinanceData }) {
           })}
         </ul>
       </section>
+
+      {debts.enabled &&
+        debts.outstanding &&
+        (debts.outstanding.owedCents > 0 || debts.outstanding.owedToUserCents > 0) && (
+          <section className={cardClass}>
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="text-lg font-bold">Deudas y préstamos</h3>
+              <Link to="/debts" className="text-sm font-semibold text-link hover:underline">
+                Ver
+              </Link>
+            </div>
+            <dl className="grid grid-cols-2 gap-3">
+              <div>
+                <dt className="text-xs tracking-wide text-muted-foreground uppercase">Debes</dt>
+                <dd className="text-lg font-bold text-destructive tabular-nums">
+                  {money(debts.outstanding.owedCents)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs tracking-wide text-muted-foreground uppercase">Te deben</dt>
+                <dd className="text-lg font-bold text-success tabular-nums">
+                  {money(debts.outstanding.owedToUserCents)}
+                </dd>
+              </div>
+            </dl>
+          </section>
+        )}
 
       <section className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between gap-3">
@@ -168,15 +198,35 @@ function MonthFigures({
   const { money } = useMoney()
   const income = summary?.incomeCents ?? 0
   const expense = summary?.expenseCents ?? 0
-  const left = income - expense
+  // What the payments took off the debts is not an expense, but it is money that went out.
+  const toDebts = summary?.debtPrincipalCents ?? 0
+  const left = income - expense - toDebts
   const rate = savingsRateBp(income, expense)
   const loading = !summary
-  const expenses = summary?.categories.filter(({ kind }) => kind === 'expense') ?? []
+  const expenses = [
+    ...(summary?.categories.filter(({ kind }) => kind === 'expense') ?? []).map(
+      ({ categoryId, totalCents }) => ({
+        key: categoryId,
+        name: categoryNames(categoryId),
+        totalCents,
+      }),
+    ),
+    ...(summary && summary.debtInterestCents > 0
+      ? [
+          {
+            key: 'debt-interest',
+            name: 'Intereses',
+            totalCents: summary.debtInterestCents,
+          },
+        ]
+      : []),
+  ].sort((a, b) => b.totalCents - a.totalCents)
   const topExpense = Math.max(1, ...expenses.map(({ totalCents }) => totalCents))
 
   // The ribbon of the prototype: where each dollar that came in went.
   const ribbon = [
     { label: 'Gastos', cents: expense, className: 'bg-destructive' },
+    ...(toDebts > 0 ? [{ label: 'Deudas', cents: toDebts, className: 'bg-accent' }] : []),
     { label: 'Te queda', cents: Math.max(0, left), className: 'bg-success' },
   ]
   const ribbonTotal = ribbon.reduce((sum, { cents }) => sum + cents, 0)
@@ -231,6 +281,11 @@ function MonthFigures({
               </span>
             ))}
           </p>
+          {toDebts > 0 && (
+            <p className="text-sm text-muted-foreground">
+              «Te queda» ya descuenta los {money(toDebts)} que abonaste a tus deudas.
+            </p>
+          )}
           {left < 0 && (
             <p className="text-sm text-destructive">
               Este mes salió {money(-left)} más de lo que entró.
@@ -247,9 +302,9 @@ function MonthFigures({
         <section className={cardClass}>
           <h3 className="text-lg font-bold">En qué se te va</h3>
           <ul className="flex flex-col gap-2">
-            {expenses.map(({ categoryId, totalCents }) => (
-              <li key={categoryId} className="grid grid-cols-[7rem_1fr_auto] items-center gap-3">
-                <span className="truncate text-sm">{categoryNames(categoryId)}</span>
+            {expenses.map(({ key, name, totalCents }) => (
+              <li key={key} className="grid grid-cols-[7rem_1fr_auto] items-center gap-3">
+                <span className="truncate text-sm">{name}</span>
                 <span className="h-2.5 overflow-hidden rounded-full bg-muted" aria-hidden>
                   <span
                     className="block h-full rounded-full bg-destructive"

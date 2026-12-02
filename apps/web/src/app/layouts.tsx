@@ -1,7 +1,7 @@
 import type { ModuleId } from '@pf/shared'
 import type { ReactNode } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
-import { homePath } from '../lib/modules'
+import { homePath, moduleEnabled } from '../lib/modules'
 import { useMe } from './me-context'
 import { MeProvider } from './MeProvider'
 import { NAV_ITEMS } from './nav'
@@ -54,7 +54,7 @@ export function AppLayout() {
     ({ to, adminOnly, module }) =>
       (to !== '/' || showHome) &&
       (!adminOnly || me.role === 'admin') &&
-      (!module || enabledModules.includes(module)),
+      (!module || moduleEnabled(enabledModules, module)),
   )
 
   return (
@@ -139,7 +139,7 @@ export function AdminOnly({ children }: { children: ReactNode }) {
 /** Pages of a module the user turned off: home instead (Ajustes turns it back on). */
 export function ModuleOnly({ module, children }: { module: ModuleId; children: ReactNode }) {
   const { me } = useMe()
-  if (!me.profile.enabledModules.includes(module)) return <Navigate to="/" replace />
+  if (!moduleEnabled(me.profile.enabledModules, module)) return <Navigate to="/" replace />
   return children
 }
 

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Link, Route, Routes } from 'react-router'
 import { AdminOnly, AppLayout, GuestLayout, GuestOnly, ModuleOnly, SignedIn } from './app/layouts'
 import { SessionProvider } from './app/SessionProvider'
@@ -19,6 +20,15 @@ import { TransactionsPage } from './features/finances/TransactionsPage'
 import { HomePage } from './features/home/HomePage'
 import { OnboardingPage } from './features/onboarding/OnboardingPage'
 import { SettingsPage } from './features/settings/SettingsPage'
+
+// Debts and loans load on first visit, in one chunk: users without the module never fetch it.
+const debtsPages = () => import('./features/debts/pages')
+const DebtsLayout = lazy(() => debtsPages().then((m) => ({ default: m.DebtsLayout })))
+const DebtsPage = lazy(() => debtsPages().then((m) => ({ default: m.DebtsPage })))
+const DebtDetailPage = lazy(() => debtsPages().then((m) => ({ default: m.DebtDetailPage })))
+const LoansPage = lazy(() => debtsPages().then((m) => ({ default: m.LoansPage })))
+const LoanDetailPage = lazy(() => debtsPages().then((m) => ({ default: m.LoanDetailPage })))
+const ContactsPage = lazy(() => debtsPages().then((m) => ({ default: m.ContactsPage })))
 
 // The Worker serves index.html for every path outside /api, so these routes work on reload.
 // /auth/confirm and /auth/reset-password are the targets of the links in Supabase's emails
@@ -45,6 +55,22 @@ function AppRoutes() {
               <Route index element={<WeekView />} />
               <Route path="history" element={<HistoryView />} />
               <Route path="settings" element={<PlanSettings />} />
+            </Route>
+            <Route
+              path="debts"
+              element={
+                <ModuleOnly module="debts">
+                  <Suspense fallback={<p className="text-muted-foreground">Cargando…</p>}>
+                    <DebtsLayout />
+                  </Suspense>
+                </ModuleOnly>
+              }
+            >
+              <Route index element={<DebtsPage />} />
+              <Route path=":debtId" element={<DebtDetailPage />} />
+              <Route path="loans" element={<LoansPage />} />
+              <Route path="loans/:loanId" element={<LoanDetailPage />} />
+              <Route path="people" element={<ContactsPage />} />
             </Route>
             <Route
               path="transactions"

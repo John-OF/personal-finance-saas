@@ -1,4 +1,4 @@
-import { MODULE_IDS, type ModuleId } from '@pf/shared'
+import { MODULE_IDS, MODULE_REQUIREMENTS, type ModuleId } from '@pf/shared'
 
 const MODULE_TEXTS: Record<ModuleId, { label: string; description: string }> = {
   finances: {
@@ -29,6 +29,34 @@ const MODULE_TEXTS: Record<ModuleId, { label: string; description: string }> = {
 }
 
 export const MODULES = MODULE_IDS.map((id) => ({ id, ...MODULE_TEXTS[id] }))
+
+/**
+ * Whether a module can be used: turned on, and so is the one it needs (debts needs finances). A
+ * profile saved before that rule existed may have debts without finances; it stays hidden.
+ */
+export function moduleEnabled(enabledModules: readonly ModuleId[], id: ModuleId) {
+  const required = MODULE_REQUIREMENTS[id]
+  return enabledModules.includes(id) && (!required || enabledModules.includes(required))
+}
+
+/**
+ * Turns a module on or off, keeping the requirements: turning debts on turns finances on, and
+ * turning finances off turns debts off. Keeps the canonical order.
+ */
+export function toggleModule(enabledModules: readonly ModuleId[], id: ModuleId, on: boolean) {
+  const next = new Set(enabledModules)
+  if (on) {
+    next.add(id)
+    const required = MODULE_REQUIREMENTS[id]
+    if (required) next.add(required)
+  } else {
+    next.delete(id)
+    for (const [module, required] of Object.entries(MODULE_REQUIREMENTS)) {
+      if (required === id) next.delete(module as ModuleId)
+    }
+  }
+  return MODULE_IDS.filter((module) => next.has(module))
+}
 
 /** Modules that already have their own page; the rest are still to be built. */
 const MODULE_PAGES: Partial<Record<ModuleId, string>> = { commission: '/commission' }

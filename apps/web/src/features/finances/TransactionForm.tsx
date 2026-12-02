@@ -4,7 +4,7 @@ import {
   TRANSACTION_NOTE_MAX_LENGTH,
   type Account,
   type Category,
-  type TransactionKind,
+  type EverydayTransactionKind,
 } from '@pf/shared'
 import type { FormEvent, RefObject } from 'react'
 import { Link } from 'react-router'
@@ -15,7 +15,7 @@ import { KIND_LABELS, KIND_NOUNS } from './labels'
 export interface TransactionDraft {
   /** Set while editing a transaction. */
   editingId: string | null
-  kind: TransactionKind
+  kind: EverydayTransactionKind
   amount: string
   date: string
   accountId: string
@@ -27,7 +27,7 @@ export interface TransactionDraft {
 }
 
 /** Expenses first, as in the prototype: they are what gets recorded most. */
-const KIND_ORDER: TransactionKind[] = ['expense', 'income', 'transfer']
+const KIND_ORDER: EverydayTransactionKind[] = ['expense', 'income', 'transfer']
 
 /** Categories offered as buttons; the rest go in a list. */
 const CHIP_COUNT = 8
@@ -38,7 +38,11 @@ const fieldClass =
   'h-12 rounded-xl border-2 border-transparent bg-muted px-4 outline-none focus:border-primary focus:bg-card'
 
 /** Most used first (plan §3.3), then by name; the one already chosen is always there. */
-function categoryChoices(categories: Category[], kind: TransactionKind, selectedId: string) {
+function categoryChoices(
+  categories: Category[],
+  kind: EverydayTransactionKind,
+  selectedId: string,
+) {
   const ofKind = categories
     .filter((c) => c.kind === kind && (!c.archived || c.id === selectedId))
     .sort((a, b) => b.recentUseCount - a.recentUseCount || a.name.localeCompare(b.name, 'es'))
@@ -94,7 +98,7 @@ export function TransactionForm({
     onSubmit()
   }
 
-  function changeKind(kind: TransactionKind) {
+  function changeKind(kind: EverydayTransactionKind) {
     if (kind === draft.kind) return
     // A category belongs to one kind, and a transfer needs a second account.
     const toAccountId =

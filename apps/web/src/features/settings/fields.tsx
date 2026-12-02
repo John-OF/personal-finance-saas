@@ -1,7 +1,7 @@
 import type { ModuleId, ThemePreference } from '@pf/shared'
 import { TextField } from '../../components/ui/form'
 import { currencyOptions, timeZoneGroups, WEEK_STARTS } from '../../lib/locale-options'
-import { MODULES } from '../../lib/modules'
+import { MODULES, toggleModule } from '../../lib/modules'
 import { MODES, resolvedMode, THEMES } from '../../lib/theme'
 import type { FieldErrors } from '../auth/submit'
 
@@ -126,10 +126,8 @@ export function ModulePicker({
   onChange: (modules: ModuleId[]) => void
   errors: string[] | undefined
 }) {
-  function toggle(id: ModuleId, on: boolean) {
-    // Keeps the canonical order, whatever order they were ticked in.
-    onChange(MODULES.map((m) => m.id).filter((m) => (m === id ? on : value.includes(m))))
-  }
+  // Keeps the canonical order and what each module needs (debts turns finances on).
+  const toggle = (id: ModuleId, on: boolean) => onChange(toggleModule(value, id, on))
 
   return (
     <fieldset className="flex flex-col gap-2" aria-describedby="modules-error">

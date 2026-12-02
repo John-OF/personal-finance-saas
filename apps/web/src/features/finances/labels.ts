@@ -3,6 +3,7 @@ import type {
   AccountType,
   Category,
   CategoryKind,
+  EverydayTransactionKind,
   Transaction,
   TransactionKind,
 } from '@pf/shared'
@@ -36,7 +37,7 @@ export const ACCOUNT_TYPE_ICONS: Record<AccountType, LucideIcon> = {
 }
 
 /** The quick entry's switch, in the prototype's words. */
-export const KIND_LABELS: Record<TransactionKind, string> = {
+export const KIND_LABELS: Record<EverydayTransactionKind, string> = {
   expense: 'Salió',
   income: 'Entró',
   transfer: 'Entre cuentas',
@@ -46,6 +47,28 @@ export const KIND_NOUNS: Record<TransactionKind, string> = {
   expense: 'gasto',
   income: 'ingreso',
   transfer: 'transferencia',
+  debt_disbursement: 'préstamo recibido',
+  debt_payment: 'pago de deuda',
+  loan_disbursement: 'préstamo hecho',
+  loan_collection: 'cobro de préstamo',
+}
+
+/** For the filter of the list of transactions. */
+export const KIND_FILTER_LABELS: Record<TransactionKind, string> = {
+  expense: 'Gastos',
+  income: 'Ingresos',
+  transfer: 'Entre cuentas',
+  debt_disbursement: 'Préstamos recibidos',
+  debt_payment: 'Pagos de deudas',
+  loan_disbursement: 'Dinero prestado',
+  loan_collection: 'Cobros de préstamos',
+}
+
+/** The page of the debt or loan a transaction belongs to, or null. */
+export function linkPath({ debtId, loanId }: Transaction) {
+  if (debtId) return `/debts/${debtId}`
+  if (loanId) return `/debts/loans/${loanId}`
+  return null
 }
 
 export const CATEGORY_KIND_LABELS: Record<CategoryKind, string> = {
@@ -53,16 +76,31 @@ export const CATEGORY_KIND_LABELS: Record<CategoryKind, string> = {
   income: 'Ingresos',
 }
 
-/** What the row is about: its category, or where the money moved. */
+/**
+ * What the row is about: its category, where the money moved, or the debt or person it went to
+ * or came from.
+ */
 export function transactionTitle(
   transaction: Transaction,
   accounts: Map<string, Account>,
   categories: Map<string, Category>,
 ) {
-  if (transaction.kind === 'transfer') {
-    const from = accounts.get(transaction.accountId)?.name ?? '?'
-    const to = accounts.get(transaction.toAccountId ?? '')?.name ?? '?'
-    return `${from} → ${to}`
+  const label = transaction.linkLabel ?? '?'
+  switch (transaction.kind) {
+    case 'transfer': {
+      const from = accounts.get(transaction.accountId)?.name ?? '?'
+      const to = accounts.get(transaction.toAccountId ?? '')?.name ?? '?'
+      return `${from} → ${to}`
+    }
+    case 'debt_disbursement':
+      return `Préstamo recibido · ${label}`
+    case 'debt_payment':
+      return `Pago · ${label}`
+    case 'loan_disbursement':
+      return `Le prestaste a ${label}`
+    case 'loan_collection':
+      return `${label} te devolvió`
+    default:
+      return categories.get(transaction.categoryId ?? '')?.name ?? 'Sin categoría'
   }
-  return categories.get(transaction.categoryId ?? '')?.name ?? 'Sin categoría'
 }
