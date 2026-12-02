@@ -64,11 +64,19 @@ export const KIND_FILTER_LABELS: Record<TransactionKind, string> = {
   loan_collection: 'Cobros de préstamos',
 }
 
-/** The page of the debt or loan a transaction belongs to, or null. */
-export function linkPath({ debtId, loanId }: Transaction) {
+/** The page of the debt, loan or goal a transaction belongs to, or null. */
+export function linkPath({ debtId, loanId, goalId }: Transaction) {
   if (debtId) return `/debts/${debtId}`
   if (loanId) return `/debts/loans/${loanId}`
+  if (goalId) return `/savings/goals/${goalId}`
   return null
+}
+
+/** The words of the link to that page. */
+export function linkName({ debtId, loanId }: Transaction) {
+  if (debtId) return 'Ver la deuda'
+  if (loanId) return 'Ver el préstamo'
+  return 'Ver la meta'
 }
 
 export const CATEGORY_KIND_LABELS: Record<CategoryKind, string> = {
@@ -77,8 +85,8 @@ export const CATEGORY_KIND_LABELS: Record<CategoryKind, string> = {
 }
 
 /**
- * What the row is about: its category, where the money moved, or the debt or person it went to
- * or came from.
+ * What the row is about: its category, where the money moved (and for which goal), or the debt or
+ * person it went to or came from.
  */
 export function transactionTitle(
   transaction: Transaction,
@@ -90,7 +98,7 @@ export function transactionTitle(
     case 'transfer': {
       const from = accounts.get(transaction.accountId)?.name ?? '?'
       const to = accounts.get(transaction.toAccountId ?? '')?.name ?? '?'
-      return `${from} → ${to}`
+      return transaction.goalId ? `${from} → ${to} · ${label}` : `${from} → ${to}`
     }
     case 'debt_disbursement':
       return `Préstamo recibido · ${label}`

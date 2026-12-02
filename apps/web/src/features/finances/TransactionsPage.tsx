@@ -25,6 +25,7 @@ import { moduleEnabled } from '../../lib/modules'
 import { useMoney } from '../../lib/use-money'
 import { useToday } from '../../lib/use-today'
 import { describeFailure } from '../auth/submit'
+import { budgetAlert } from '../budgets/alert'
 import { financeApi } from './api'
 import { FirstAccount } from './FirstAccount'
 import { KIND_FILTER_LABELS, KIND_NOUNS, transactionTitle } from './labels'
@@ -153,16 +154,27 @@ function TransactionsView({ data, reloadData }: { data: FinanceData; reloadData:
     }
     setSaving(true)
     setFormError(null)
+    const previous = draft.editingId
+      ? list.transactions?.find(({ id }) => id === draft.editingId)
+      : undefined
     try {
       const saved = draft.editingId
         ? await financeApi.updateTransaction(draft.editingId, transactionInputSchema.parse(input))
         : await financeApi.createTransaction(transactionInputSchema.parse(input))
       rememberAccount(saved.accountId)
-      toast(
-        draft.editingId
-          ? 'Cambios guardados'
-          : `Guardado: ${describe(saved)} el ${dayLabel(saved.date)}`,
-      )
+      const message = draft.editingId
+        ? 'Cambios guardados'
+        : `Guardado: ${describe(saved)} el ${dayLabel(saved.date)}`
+      // The expense was saved: a budget that fails to load only leaves out the warning.
+      const alert = moduleEnabled(enabledModules, 'budgets')
+        ? await budgetAlert(
+            saved,
+            previous,
+            categories.get(saved.categoryId ?? '')?.name ?? 'Sin categoría',
+            money,
+          ).catch(() => null)
+        : null
+      toast(alert ? `${message}. ${alert}` : message)
       setDraft({ ...emptyDraft(draft.kind), accountId: saved.accountId })
       ;(document.activeElement as HTMLElement | null)?.blur()
       if (!filters.allMonths && monthOf(saved.date) !== month) goMonth(monthOf(saved.date))
@@ -203,8 +215,8 @@ function TransactionsView({ data, reloadData }: { data: FinanceData; reloadData:
   }
 
   function edit(transaction: Transaction) {
-    // Debt and loan transactions are edited from their page (TransactionList links there).
-    if (!isEverydayKind(transaction.kind)) return
+    // Those of debts, loans and goals are edited from their page (TransactionList links there).
+    if (!isEverydayKind(transaction.kind) || transaction.goalId) return
     setDraft({
       editingId: transaction.id,
       kind: transaction.kind,

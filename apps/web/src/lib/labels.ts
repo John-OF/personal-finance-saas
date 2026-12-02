@@ -42,6 +42,9 @@ export const dayLabel = (date: string) => `${dayName(date)} ${day(date)}`
 export const shortDate = (date: string) => `${day(date)} ${MONTH_ABBREVIATIONS[month(date)]}`
 /** "6 de octubre" */
 export const longDate = (date: string) => `${day(date)} de ${MONTHS[month(date)]}`
+/** "2 de diciembre", with the year only when it is not the current one: "30 de junio de 2027". */
+export const longDateIn = (date: string, today: string) =>
+  year(date) === year(today) ? longDate(date) : `${longDate(date)} de ${year(date)}`
 /** "Octubre 2026", from a date or a YYYY-MM month. */
 export const monthLabel = (date: string) => `${capitalize(MONTHS[month(date)] ?? '')} ${year(date)}`
 

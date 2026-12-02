@@ -1,8 +1,10 @@
 import type { ModuleId } from '@pf/shared'
 import {
   ArrowLeftRight,
+  Gauge,
   HandCoins,
   House,
+  PiggyBank,
   Scale,
   Settings,
   ShieldCheck,
@@ -21,12 +23,14 @@ export interface NavItem {
   module?: ModuleId
 }
 
-// Modules join this list as they are built.
+// Modules join this list as they are built. On phones, past the fourth they go under "Más".
 export const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Inicio', icon: House, end: true },
   { to: '/transactions', label: 'Movimientos', icon: ArrowLeftRight, module: 'finances' },
-  { to: '/debts', label: 'Deudas', icon: Scale, module: 'debts' },
   { to: '/commission', label: 'Comisión', icon: HandCoins, module: 'commission' },
+  { to: '/debts', label: 'Deudas', icon: Scale, module: 'debts' },
+  { to: '/savings', label: 'Ahorro', icon: PiggyBank, module: 'savings' },
+  { to: '/budgets', label: 'Presupuestos', icon: Gauge, module: 'budgets' },
   { to: '/admin', label: 'Administración', icon: ShieldCheck, adminOnly: true },
   { to: '/settings', label: 'Ajustes', icon: Settings },
 ]

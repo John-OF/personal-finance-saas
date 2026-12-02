@@ -10,7 +10,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { capitalize, dayName, longDate } from '../../lib/labels'
 import { useMoney } from '../../lib/use-money'
-import { linkPath, transactionTitle } from './labels'
+import { linkName, linkPath, transactionTitle } from './labels'
 
 /** Income in green and expenses in red; money that only changes place, in the text color. */
 const amountColor: Record<TransactionKind, string> = {
@@ -23,9 +23,14 @@ const amountColor: Record<TransactionKind, string> = {
   loan_collection: 'text-success',
 }
 
-/** The money borrowed or lent is changed or removed from its debt or loan, not from here. */
+/**
+ * The money borrowed or lent is changed or removed from its debt or loan, and a goal's transfer
+ * from the goal, not from here.
+ */
 const followsItsLink = (transaction: Transaction) =>
-  transaction.kind === 'debt_disbursement' || transaction.kind === 'loan_disbursement'
+  transaction.kind === 'debt_disbursement' ||
+  transaction.kind === 'loan_disbursement' ||
+  transaction.goalId !== null
 
 /**
  * Transactions by day, newest first. A row opens to Editar / Borrar, so a tap on a phone does not
@@ -134,7 +139,7 @@ export function TransactionList({
                           to={path}
                           className="flex h-9 items-center rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted"
                         >
-                          {transaction.debtId ? 'Ver la deuda' : 'Ver el préstamo'}
+                          {linkName(transaction)}
                         </Link>
                       )}
                       {onEdit && !path && (

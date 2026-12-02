@@ -18,6 +18,7 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-success: var(--success);
+  --color-warning: var(--warning);
   --color-ring: var(--ring);
   --color-envelope: var(--envelope);
   --color-envelope-foreground: var(--envelope-foreground);

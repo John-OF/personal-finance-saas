@@ -2,6 +2,7 @@ import type { ModuleId } from '@pf/shared'
 import type { ReactNode } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { homePath, moduleEnabled } from '../lib/modules'
+import { BottomNav } from './BottomNav'
 import { useMe } from './me-context'
 import { MeProvider } from './MeProvider'
 import { NAV_ITEMS } from './nav'
@@ -88,29 +89,7 @@ export function AppLayout() {
         <Outlet />
       </main>
 
-      <nav
-        aria-label="Secciones"
-        className="fixed inset-x-0 bottom-0 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
-      >
-        <ul className="mx-auto flex max-w-md justify-around">
-          {navItems.map(({ to, label, icon: Icon, end }) => (
-            <li key={to} className="flex-1">
-              <NavLink
-                to={to}
-                end={end ?? false}
-                className={({ isActive }) =>
-                  `flex flex-col items-center gap-1 py-2 text-xs ${
-                    isActive ? 'font-semibold text-primary' : 'text-muted-foreground'
-                  }`
-                }
-              >
-                <Icon aria-hidden className="size-6" strokeWidth={1.75} />
-                {label}
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <BottomNav items={navItems} />
     </div>
   )
 }

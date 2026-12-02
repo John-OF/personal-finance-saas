@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Link, Route, Routes } from 'react-router'
+import { BrowserRouter, Link, Outlet, Route, Routes } from 'react-router'
 import { AdminOnly, AppLayout, GuestLayout, GuestOnly, ModuleOnly, SignedIn } from './app/layouts'
 import { SessionProvider } from './app/SessionProvider'
 import { AuthCard } from './components/ui/form'
@@ -29,6 +29,14 @@ const DebtDetailPage = lazy(() => debtsPages().then((m) => ({ default: m.DebtDet
 const LoansPage = lazy(() => debtsPages().then((m) => ({ default: m.LoansPage })))
 const LoanDetailPage = lazy(() => debtsPages().then((m) => ({ default: m.LoanDetailPage })))
 const ContactsPage = lazy(() => debtsPages().then((m) => ({ default: m.ContactsPage })))
+const savingsPages = () => import('./features/savings/pages')
+const SavingsPage = lazy(() => savingsPages().then((m) => ({ default: m.SavingsPage })))
+const GoalDetailPage = lazy(() => savingsPages().then((m) => ({ default: m.GoalDetailPage })))
+const BudgetsPage = lazy(() =>
+  import('./features/budgets/BudgetsPage').then((m) => ({ default: m.BudgetsPage })),
+)
+
+const loading = <p className="text-muted-foreground">Cargando…</p>
 
 // The Worker serves index.html for every path outside /api, so these routes work on reload.
 // /auth/confirm and /auth/reset-password are the targets of the links in Supabase's emails
@@ -60,7 +68,7 @@ function AppRoutes() {
               path="debts"
               element={
                 <ModuleOnly module="debts">
-                  <Suspense fallback={<p className="text-muted-foreground">Cargando…</p>}>
+                  <Suspense fallback={loading}>
                     <DebtsLayout />
                   </Suspense>
                 </ModuleOnly>
@@ -72,6 +80,29 @@ function AppRoutes() {
               <Route path="loans/:loanId" element={<LoanDetailPage />} />
               <Route path="people" element={<ContactsPage />} />
             </Route>
+            <Route
+              path="savings"
+              element={
+                <ModuleOnly module="savings">
+                  <Suspense fallback={loading}>
+                    <Outlet />
+                  </Suspense>
+                </ModuleOnly>
+              }
+            >
+              <Route index element={<SavingsPage />} />
+              <Route path="goals/:goalId" element={<GoalDetailPage />} />
+            </Route>
+            <Route
+              path="budgets"
+              element={
+                <ModuleOnly module="budgets">
+                  <Suspense fallback={loading}>
+                    <BudgetsPage />
+                  </Suspense>
+                </ModuleOnly>
+              }
+            />
             <Route
               path="transactions"
               element={

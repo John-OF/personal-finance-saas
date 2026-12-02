@@ -22,9 +22,11 @@ import { MonthNav } from './MonthNav'
 import { QuickAddButton } from './QuickAddButton'
 import { TransactionList } from './TransactionList'
 import { byId, useFinanceData, type FinanceData } from './use-finance-data'
+import { cardClass } from '../../components/ui/styles'
+import { moduleEnabled } from '../../lib/modules'
+import { BudgetsCard } from '../budgets/BudgetsCard'
 import { useOutstanding } from '../debts/use-debts-data'
-
-const cardClass = 'flex flex-col gap-3 rounded-2xl border border-border bg-card p-4'
+import { GoalsCard } from '../savings/GoalsCard'
 
 /** Inicio with the finances module: the "Resumen" of the prototype, with real data (plan §3.11). */
 export function SummaryView() {
@@ -37,6 +39,7 @@ export function SummaryView() {
 
 function Summary({ data }: { data: FinanceData }) {
   const { me } = useMe()
+  const { enabledModules } = me.profile
   const { money } = useMoney()
   const today = useToday(me.profile.timezone)
   const currentMonth = monthOf(today)
@@ -145,6 +148,14 @@ function Summary({ data }: { data: FinanceData }) {
             </dl>
           </section>
         )}
+
+      {moduleEnabled(enabledModules, 'budgets') && (
+        <BudgetsCard
+          month={month}
+          categoryNames={(id) => categories.get(id)?.name ?? 'Sin categoría'}
+        />
+      )}
+      {moduleEnabled(enabledModules, 'savings') && <GoalsCard today={today} />}
 
       <section className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between gap-3">

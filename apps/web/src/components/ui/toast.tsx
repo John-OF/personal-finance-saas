@@ -18,7 +18,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!toast) return
-    const timer = setTimeout(() => setToast(null), toast.action ? 6000 : 2800)
+    // Long messages (a save that also brings a budget warning) stay long enough to be read.
+    const reading = toast.message.length * 60
+    const timer = setTimeout(() => setToast(null), Math.max(toast.action ? 6000 : 2800, reading))
     return () => clearTimeout(timer)
   }, [toast])
 
