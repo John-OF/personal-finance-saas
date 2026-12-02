@@ -21,7 +21,12 @@ import {
 const transactionNotFound = (c: Context<AppEnv>) =>
   apiError(c, 404, 'not_found', 'No encontramos ese movimiento.')
 const linkedTransaction = (c: Context<AppEnv>) =>
-  apiError(c, 409, 'linked', 'Este movimiento es de una deuda o un préstamo: cámbialo desde ahí.')
+  apiError(
+    c,
+    409,
+    'linked',
+    'Este movimiento es de una deuda, un préstamo o una meta: cámbialo desde ahí.',
+  )
 
 function transactionParam(c: Context<AppEnv>) {
   const transactionId = c.req.param('transactionId')

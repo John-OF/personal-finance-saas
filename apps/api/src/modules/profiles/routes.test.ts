@@ -173,7 +173,7 @@ describe('PATCH /api/v1/me/profile', () => {
       'debts without finances',
       { enabledModules: ['commission', 'debts'] },
       'enabledModules',
-      'Deudas y préstamos necesita Cuentas y movimientos: actívalo también.',
+      'Deudas, Ahorro y Presupuestos necesitan Cuentas y movimientos: actívalo también.',
     ],
   ])('rejects %s with a message for the form', async (_case, body, field, message) => {
     const res = await patchProfile(USER_C, body)

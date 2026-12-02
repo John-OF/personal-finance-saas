@@ -13,6 +13,8 @@ import { categoryRoutes } from './modules/categories/routes'
 import { commissionRoutes } from './modules/commission/routes'
 import { contactRoutes } from './modules/contacts/routes'
 import { debtRoutes } from './modules/debts/routes'
+import { budgetRoutes } from './modules/budgets/routes'
+import { goalRoutes } from './modules/goals/routes'
 import { loanRoutes } from './modules/loans/routes'
 import { meRoutes } from './modules/profiles/routes'
 import { reportRoutes } from './modules/reports/routes'
@@ -58,6 +60,8 @@ app.route('/api/v1/reports', reportRoutes)
 app.route('/api/v1/contacts', contactRoutes)
 app.route('/api/v1/debts', debtRoutes)
 app.route('/api/v1/loans', loanRoutes)
+app.route('/api/v1/goals', goalRoutes)
+app.route('/api/v1/budgets', budgetRoutes)
 
 app.notFound((c) => {
   if (c.req.path.startsWith('/api/')) return apiError(c, 404, 'not_found', 'Recurso no encontrado.')

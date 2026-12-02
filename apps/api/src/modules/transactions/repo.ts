@@ -22,7 +22,16 @@ import {
   sql,
 } from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { accounts, categories, contacts, debts, loans, transactions } from '../../db/schema'
+import {
+  accounts,
+  categories,
+  contacts,
+  debts,
+  goalContributions,
+  goals,
+  loans,
+  transactions,
+} from '../../db/schema'
 import { isUuid } from '../../lib/ids'
 
 // Every query filters by the session user besides row-level security (plan §9.3).
@@ -30,16 +39,34 @@ import { isUuid } from '../../lib/ids'
 type TransactionRow = typeof transactions.$inferSelect
 
 /**
- * The name of the debt, or of the person a loan was lent to. Explicit names: in selected fields
- * Drizzle leaves columns unqualified (see accounts/repo.ts).
+ * The name of the debt, of the person a loan was lent to, or of the goal a contribution moved
+ * money for. Explicit names: in selected fields Drizzle leaves columns unqualified (see
+ * accounts/repo.ts).
  */
 const linkLabel = sql<string | null>`coalesce(
   (select d.name from ${debts} d where d.user_id = transactions.user_id and d.id = transactions.debt_id),
   (select c.name from ${loans} l join ${contacts} c on c.user_id = l.user_id and c.id = l.contact_id
-    where l.user_id = transactions.user_id and l.id = transactions.loan_id)
+    where l.user_id = transactions.user_id and l.id = transactions.loan_id),
+  (select g.name from ${goalContributions} gc join ${goals} g on g.user_id = gc.user_id and g.id = gc.goal_id
+    where gc.user_id = transactions.user_id and gc.transaction_id = transactions.id)
 )`
 
-export function toTransaction(row: TransactionRow, label: string | null = null): Transaction {
+/** The goal whose contribution made the transfer, if one did. */
+const linkGoalId = sql<string | null>`(select gc.goal_id from ${goalContributions} gc
+  where gc.user_id = transactions.user_id and gc.transaction_id = transactions.id)`
+
+/** A transfer a goal's contribution made is changed from the goal. */
+const notFromGoal = sql`not exists (select 1 from ${goalContributions} gc
+  where gc.user_id = transactions.user_id and gc.transaction_id = transactions.id)`
+
+/** The columns to select for a transaction: the row and what it is linked to. */
+export const transactionSelection = { row: transactions, label: linkLabel, goalId: linkGoalId }
+
+export function toTransaction(
+  row: TransactionRow,
+  label: string | null = null,
+  goalId: string | null = null,
+): Transaction {
   return {
     id: row.id,
     kind: row.kind,
@@ -52,6 +79,7 @@ export function toTransaction(row: TransactionRow, label: string | null = null):
     debtId: row.debtId,
     loanId: row.loanId,
     interestCents: row.interestCents ?? 0,
+    goalId,
     linkLabel: label,
   }
 }
@@ -59,11 +87,14 @@ export function toTransaction(row: TransactionRow, label: string | null = null):
 /** The transaction with its link label, deleted or not; null when it is not the user's. */
 export async function findTransaction(db: Db, userId: string, transactionId: string) {
   const [found] = await db
-    .select({ row: transactions, label: linkLabel })
+    .select(transactionSelection)
     .from(transactions)
     .where(and(eq(transactions.userId, userId), eq(transactions.id, transactionId)))
   return found
-    ? { transaction: toTransaction(found.row, found.label), deleted: found.row.deletedAt !== null }
+    ? {
+        transaction: toTransaction(found.row, found.label, found.goalId),
+        deleted: found.row.deletedAt !== null,
+      }
     : null
 }
 
@@ -229,8 +260,7 @@ export async function listTransactions(
   const filters = filtersOf(db, userId, query)
   const rows = await db
     .select({
-      row: transactions,
-      label: linkLabel,
+      ...transactionSelection,
       createdAtText: sql<string>`${transactions.createdAt}::text`,
     })
     .from(transactions)
@@ -272,7 +302,7 @@ export async function listTransactions(
   }
 
   return {
-    transactions: page.map(({ row, label }) => toTransaction(row, label)),
+    transactions: page.map(({ row, label, goalId }) => toTransaction(row, label, goalId)),
     nextCursor,
     totals,
   }
@@ -287,7 +317,7 @@ export async function createTransaction(db: Db, userId: string, input: Transacti
   return toTransaction(row)
 }
 
-/** Why a change was not made: no such transaction, or one that belongs to a debt or loan. */
+/** Why a change was not made: no such transaction, or one of a debt, a loan or a goal. */
 type Refusal = 'not_found' | 'linked'
 
 /** Whether a live transaction exists; it is then 'linked', since the change matched nothing. */
@@ -298,7 +328,7 @@ async function refusal(db: Db, userId: string, transactionId: string): Promise<R
 
 /**
  * Replaces every field of a transaction of the quick entry that has not been deleted. Those of
- * debts and loans are edited from them ('linked').
+ * debts, loans and goals are edited from them ('linked').
  */
 export async function updateTransaction(
   db: Db,
@@ -315,6 +345,7 @@ export async function updateTransaction(
         eq(transactions.id, transactionId),
         isNull(transactions.deletedAt),
         isEveryday,
+        notFromGoal,
       ),
     )
     .returning()
@@ -323,7 +354,8 @@ export async function updateTransaction(
 
 /**
  * Soft delete (plan §6.1), so that "Deshacer" can restore it. Payments and collections can go this
- * way; the money borrowed or lent is removed from its debt or loan ('linked').
+ * way; the money borrowed or lent is removed from its debt or loan, and a goal's transfer from
+ * the goal ('linked').
  */
 export async function deleteTransaction(
   db: Db,
@@ -339,6 +371,7 @@ export async function deleteTransaction(
         eq(transactions.id, transactionId),
         isNull(transactions.deletedAt),
         notInArray(transactions.kind, [...DISBURSEMENT_KINDS]),
+        notFromGoal,
       ),
     )
     .returning({ id: transactions.id })

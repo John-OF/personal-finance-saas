@@ -12,7 +12,11 @@ import {
   DEBT_NOTE_MAX_LENGTH,
   DEBT_TRANSACTION_KINDS,
   DEBT_TYPES,
+  EMERGENCY_MONTHS_MAX,
+  EMERGENCY_MONTHS_MIN,
   FULL_PERCENT_BP,
+  GOAL_NAME_MAX_LENGTH,
+  GOAL_TYPES,
   INTEREST_TRANSACTION_KINDS,
   LOAN_TRANSACTION_KINDS,
   MAX_AMOUNT_CENTS,
@@ -567,6 +571,8 @@ export const transactions = pgTable(
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },
   (t) => [
+    // Target of the goal contributions' foreign key.
+    unique('transactions_user_id_id_unique').on(t.userId, t.id),
     foreignKey({
       name: 'transactions_commission_payout_fk',
       columns: [t.userId, t.commissionPayoutId],
@@ -648,5 +654,142 @@ export const transactions = pgTable(
         else ${t.interestCents} is null end`,
     ),
     ...ownRowPolicies('transactions', sql`${t.userId}`),
+  ],
+)
+
+/**
+ * Savings goals and the emergency fund (plan §3.8, §3.9). What a goal holds is not stored: it is
+ * what was saved at the start plus its contributions. The emergency fund's target is not stored
+ * either: it is the average monthly spending times `emergency_months`. A user has at most one.
+ */
+export const goals = pgTable(
+  'goals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    type: text('type', { enum: GOAL_TYPES }).notNull(),
+    name: text('name').notNull(),
+    targetCents: bigint('target_cents', { mode: 'number' }),
+    emergencyMonths: smallint('emergency_months'),
+    targetDate: date('target_date', { mode: 'string' }),
+    // Where the money is kept; a contribution can move money into it.
+    accountId: uuid('account_id'),
+    initialSavedCents: bigint('initial_saved_cents', { mode: 'number' }).notNull().default(0),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('goals_user_id_id_unique').on(t.userId, t.id),
+    foreignKey({
+      name: 'goals_account_fk',
+      columns: [t.userId, t.accountId],
+      foreignColumns: [accounts.userId, accounts.id],
+    }),
+    uniqueIndex('goals_one_emergency_fund')
+      .on(t.userId)
+      .where(sql`${t.type} = 'emergency_fund'`),
+    check('goals_name_length', nameLengthCheck(sql`${t.name}`, GOAL_NAME_MAX_LENGTH)),
+    check('goals_type_valid', sql`${t.type} in (${sqlList(GOAL_TYPES)})`),
+    // A custom goal has a target; the emergency fund has months of spending instead.
+    check(
+      'goals_type_fields',
+      sql`case when ${t.type} = 'custom'
+        then ${t.targetCents} is not null and ${t.emergencyMonths} is null
+        else ${t.targetCents} is null
+          and ${t.emergencyMonths} between ${sql.raw(String(EMERGENCY_MONTHS_MIN))} and ${sql.raw(String(EMERGENCY_MONTHS_MAX))} end`,
+    ),
+    check(
+      'goals_target_cents_range',
+      sql`${t.targetCents} is null or ${amountCheck(sql`${t.targetCents}`, 1)}`,
+    ),
+    check('goals_initial_saved_cents_range', amountCheck(sql`${t.initialSavedCents}`, 0)),
+    ...ownRowPolicies('goals', sql`${t.userId}`),
+  ],
+)
+
+/**
+ * Money put into a goal or taken out of it (negative). When it also moved money, `transaction_id`
+ * is that transfer: deleting the contribution deletes it, and deleting the goal leaves it as a
+ * plain transfer (the money did move).
+ */
+export const goalContributions = pgTable(
+  'goal_contributions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull(),
+    goalId: uuid('goal_id').notNull(),
+    date: date('date', { mode: 'string' }).notNull(),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    note: text('note').notNull().default(''),
+    transactionId: uuid('transaction_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'goal_contributions_goal_fk',
+      columns: [t.userId, t.goalId],
+      foreignColumns: [goals.userId, goals.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'goal_contributions_transaction_fk',
+      columns: [t.userId, t.transactionId],
+      foreignColumns: [transactions.userId, transactions.id],
+    }).onDelete('cascade'),
+    uniqueIndex('goal_contributions_transaction_id_unique').on(t.transactionId),
+    index('goal_contributions_goal_id_date_idx').on(t.goalId, t.date),
+    check(
+      'goal_contributions_amount_cents_range',
+      sql`${t.amountCents} <> 0 and ${t.amountCents} between ${sql.raw(String(-MAX_AMOUNT_CENTS))} and ${sql.raw(String(MAX_AMOUNT_CENTS))}`,
+    ),
+    check(
+      'goal_contributions_note_length',
+      sql`char_length(${t.note}) <= ${sql.raw(String(TRANSACTION_NOTE_MAX_LENGTH))}`,
+    ),
+    ...ownRowPolicies('goal_contributions', sql`${t.userId}`),
+  ],
+)
+
+/**
+ * Monthly budget of an expense category (plan §3.10). Each row applies from `start_month` until a
+ * later row of the same category; a null amount removes the budget from that month on, so past
+ * months keep the budget they had.
+ */
+export const budgets = pgTable(
+  'budgets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    categoryId: uuid('category_id').notNull(),
+    // Always 'expense': part of the foreign key, so only an expense category can have a budget.
+    categoryKind: text('category_kind', { enum: CATEGORY_KINDS }).notNull().default('expense'),
+    startMonth: text('start_month').notNull(),
+    amountCents: bigint('amount_cents', { mode: 'number' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'budgets_category_fk',
+      columns: [t.userId, t.categoryId, t.categoryKind],
+      foreignColumns: [categories.userId, categories.id, categories.kind],
+    }).onDelete('cascade'),
+    unique('budgets_user_id_category_id_start_month_unique').on(
+      t.userId,
+      t.categoryId,
+      t.startMonth,
+    ),
+    check('budgets_category_kind_expense', sql`${t.categoryKind} = 'expense'`),
+    check('budgets_start_month_format', sql`${t.startMonth} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+    check(
+      'budgets_amount_cents_range',
+      sql`${t.amountCents} is null or ${amountCheck(sql`${t.amountCents}`, 1)}`,
+    ),
+    ...ownRowPolicies('budgets', sql`${t.userId}`),
   ],
 )

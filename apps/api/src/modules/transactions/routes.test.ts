@@ -89,6 +89,7 @@ describe('recording', () => {
       debtId: null,
       loanId: null,
       interestCents: 0,
+      goalId: null,
       linkLabel: null,
     })
     const income = await record({
@@ -179,6 +180,7 @@ describe('recording', () => {
       debtId: null,
       loanId: null,
       interestCents: 0,
+      goalId: null,
       linkLabel: null,
     })
   })
