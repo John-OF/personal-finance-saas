@@ -1,13 +1,24 @@
 import {
   ACCOUNT_NAME_MAX_LENGTH,
   ACCOUNT_TYPES,
+  ADJUSTMENT_REASON_MAX_LENGTH,
   CATEGORY_KINDS,
   CATEGORY_NAME_MAX_LENGTH,
   COMMISSION_NOTE_MAX_LENGTH,
   COMMISSION_PLAN_NAME_MAX_LENGTH,
+  CONTACT_NAME_MAX_LENGTH,
+  CONTACT_NOTE_MAX_LENGTH,
+  DEBT_NAME_MAX_LENGTH,
+  DEBT_NOTE_MAX_LENGTH,
+  DEBT_TRANSACTION_KINDS,
+  DEBT_TYPES,
   FULL_PERCENT_BP,
+  INTEREST_TRANSACTION_KINDS,
+  LOAN_TRANSACTION_KINDS,
   MAX_AMOUNT_CENTS,
+  MAX_ANNUAL_RATE_BP,
   MODULE_IDS,
+  PAYMENT_FREQUENCIES,
   TRANSACTION_KINDS,
   TRANSACTION_NOTE_MAX_LENGTH,
   type ModuleId,
@@ -346,9 +357,187 @@ export const categories = pgTable(
   ],
 )
 
+/** People debts are owed to and loans are owed by (plan §6.2), unique by name ignoring case. */
+export const contacts = pgTable(
+  'contacts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    // International format, +593991234567 (normalizePhone).
+    phone: text('phone'),
+    note: text('note').notNull().default(''),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('contacts_user_id_id_unique').on(t.userId, t.id),
+    uniqueIndex('contacts_user_id_name_unique').on(t.userId, sql`lower(${t.name})`),
+    check('contacts_name_length', nameLengthCheck(sql`${t.name}`, CONTACT_NAME_MAX_LENGTH)),
+    check('contacts_phone_format', sql`${t.phone} ~ '^\\+[1-9][0-9]{7,14}$'`),
+    check(
+      'contacts_note_length',
+      sql`char_length(${t.note}) <= ${sql.raw(String(CONTACT_NOTE_MAX_LENGTH))}`,
+    ),
+    ...ownRowPolicies('contacts', sql`${t.userId}`),
+  ],
+)
+
+const rateCheck = (column: SQL) =>
+  sql`${column} between 0 and ${sql.raw(String(MAX_ANNUAL_RATE_BP))}`
+
+/**
+ * What the user owes (plan §3.5, §7.5). The balance is not stored: it is the opening balance plus
+ * the adjustments, minus what the payments (transactions of kind debt_payment) took off it.
+ * Deleting a debt deletes its payments and adjustments.
+ */
+export const debts = pgTable(
+  'debts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    type: text('type', { enum: DEBT_TYPES }).notNull(),
+    contactId: uuid('contact_id'),
+    openingBalanceCents: bigint('opening_balance_cents', { mode: 'number' }).notNull(),
+    openingDate: date('opening_date', { mode: 'string' }).notNull(),
+    annualRateBp: integer('annual_rate_bp').notNull().default(0),
+    // Null without a fixed installment.
+    installmentCents: bigint('installment_cents', { mode: 'number' }),
+    paymentFrequency: text('payment_frequency', { enum: PAYMENT_FREQUENCIES })
+      .notNull()
+      .default('monthly'),
+    nextPaymentDate: date('next_payment_date', { mode: 'string' }),
+    note: text('note').notNull().default(''),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('debts_user_id_id_unique').on(t.userId, t.id),
+    foreignKey({
+      name: 'debts_contact_fk',
+      columns: [t.userId, t.contactId],
+      foreignColumns: [contacts.userId, contacts.id],
+    }),
+    check('debts_name_length', nameLengthCheck(sql`${t.name}`, DEBT_NAME_MAX_LENGTH)),
+    check('debts_type_valid', sql`${t.type} in (${sqlList(DEBT_TYPES)})`),
+    check(
+      'debts_payment_frequency_valid',
+      sql`${t.paymentFrequency} in (${sqlList(PAYMENT_FREQUENCIES)})`,
+    ),
+    check('debts_opening_balance_cents_range', amountCheck(sql`${t.openingBalanceCents}`, 1)),
+    check(
+      'debts_installment_cents_range',
+      sql`${t.installmentCents} is null or ${amountCheck(sql`${t.installmentCents}`, 1)}`,
+    ),
+    check('debts_annual_rate_bp_range', rateCheck(sql`${t.annualRateBp}`)),
+    check(
+      'debts_note_length',
+      sql`char_length(${t.note}) <= ${sql.raw(String(DEBT_NOTE_MAX_LENGTH))}`,
+    ),
+    ...ownRowPolicies('debts', sql`${t.userId}`),
+  ],
+)
+
+/** Changes to a debt's balance that are not payments: interest charged, statement corrections. */
+export const debtAdjustments = pgTable(
+  'debt_adjustments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull(),
+    debtId: uuid('debt_id').notNull(),
+    date: date('date', { mode: 'string' }).notNull(),
+    // Positive: the debt grew.
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    reason: text('reason').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'debt_adjustments_debt_fk',
+      columns: [t.userId, t.debtId],
+      foreignColumns: [debts.userId, debts.id],
+    }).onDelete('cascade'),
+    index('debt_adjustments_debt_id_date_idx').on(t.debtId, t.date),
+    check(
+      'debt_adjustments_amount_cents_range',
+      sql`${t.amountCents} <> 0 and ${t.amountCents} between ${sql.raw(String(-MAX_AMOUNT_CENTS))} and ${sql.raw(String(MAX_AMOUNT_CENTS))}`,
+    ),
+    check(
+      'debt_adjustments_reason_length',
+      nameLengthCheck(sql`${t.reason}`, ADJUSTMENT_REASON_MAX_LENGTH),
+    ),
+    ...ownRowPolicies('debt_adjustments', sql`${t.userId}`),
+  ],
+)
+
+/**
+ * Money the user lent (plan §3.6). Its balance is the amount minus what the collections
+ * (transactions of kind loan_collection) paid back of it. Deleting a loan deletes its collections.
+ */
+export const loans = pgTable(
+  'loans',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    contactId: uuid('contact_id').notNull(),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    date: date('date', { mode: 'string' }).notNull(),
+    expectedReturnDate: date('expected_return_date', { mode: 'string' }),
+    annualRateBp: integer('annual_rate_bp').notNull().default(0),
+    installmentCents: bigint('installment_cents', { mode: 'number' }),
+    paymentFrequency: text('payment_frequency', { enum: PAYMENT_FREQUENCIES })
+      .notNull()
+      .default('monthly'),
+    note: text('note').notNull().default(''),
+    // Incobrable: it no longer counts as owed.
+    writtenOffAt: timestamp('written_off_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('loans_user_id_id_unique').on(t.userId, t.id),
+    foreignKey({
+      name: 'loans_contact_fk',
+      columns: [t.userId, t.contactId],
+      foreignColumns: [contacts.userId, contacts.id],
+    }),
+    index('loans_user_id_date_idx').on(t.userId, t.date),
+    check('loans_amount_cents_range', amountCheck(sql`${t.amountCents}`, 1)),
+    check(
+      'loans_installment_cents_range',
+      sql`${t.installmentCents} is null or ${amountCheck(sql`${t.installmentCents}`, 1)}`,
+    ),
+    check('loans_annual_rate_bp_range', rateCheck(sql`${t.annualRateBp}`)),
+    check(
+      'loans_payment_frequency_valid',
+      sql`${t.paymentFrequency} in (${sqlList(PAYMENT_FREQUENCIES)})`,
+    ),
+    check(
+      'loans_expected_return_date_after_date',
+      sql`${t.expectedReturnDate} is null or ${t.expectedReturnDate} >= ${t.date}`,
+    ),
+    check(
+      'loans_note_length',
+      sql`char_length(${t.note}) <= ${sql.raw(String(DEBT_NOTE_MAX_LENGTH))}`,
+    ),
+    ...ownRowPolicies('loans', sql`${t.userId}`),
+  ],
+)
+
 /**
  * Money that came in, went out or moved between accounts (plan §6.2). The amount is always
  * positive; the kind gives the sign. Deleting sets `deleted_at`, so "Deshacer" can bring it back.
+ * Debts and loans add four kinds: the money borrowed or lent (at most one per debt or loan, kept
+ * in step with it) and the payments or collections, whose `interest_cents` is the only part that
+ * counts as expense or income.
  */
 export const transactions = pgTable(
   'transactions',
@@ -368,6 +557,11 @@ export const transactions = pgTable(
     note: text('note').notNull().default(''),
     // The income a confirmed commission payout recorded; undoing the payout deletes it.
     commissionPayoutId: uuid('commission_payout_id'),
+    // The debt or loan of the debt and loan kinds; deleting it deletes them.
+    debtId: uuid('debt_id'),
+    loanId: uuid('loan_id'),
+    // Part of a debt payment or loan collection that is interest; null for the other kinds.
+    interestCents: bigint('interest_cents', { mode: 'number' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -411,12 +605,47 @@ export const transactions = pgTable(
       'transactions_note_length',
       sql`char_length(${t.note}) <= ${sql.raw(String(TRANSACTION_NOTE_MAX_LENGTH))}`,
     ),
-    // A transfer goes to another account and has no category; income and expenses are the opposite.
+    foreignKey({
+      name: 'transactions_debt_fk',
+      columns: [t.userId, t.debtId],
+      foreignColumns: [debts.userId, debts.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'transactions_loan_fk',
+      columns: [t.userId, t.loanId],
+      foreignColumns: [loans.userId, loans.id],
+    }).onDelete('cascade'),
+    index('transactions_debt_id_date_idx')
+      .on(t.debtId, t.date)
+      .where(sql`${t.debtId} is not null`),
+    index('transactions_loan_id_date_idx')
+      .on(t.loanId, t.date)
+      .where(sql`${t.loanId} is not null`),
+    // The money borrowed or lent is recorded once, mirroring the debt or the loan.
+    uniqueIndex('transactions_debt_disbursement_unique')
+      .on(t.debtId)
+      .where(sql`${t.kind} = 'debt_disbursement'`),
+    uniqueIndex('transactions_loan_disbursement_unique')
+      .on(t.loanId)
+      .where(sql`${t.kind} = 'loan_disbursement'`),
+    // Each kind has its own fields: a transfer goes to another account and has no category; income
+    // and expenses have a category; debt and loan kinds point at their debt or loan instead.
     check(
       'transactions_kind_fields',
-      sql`case when ${t.kind} = 'transfer'
-        then ${t.toAccountId} is not null and ${t.toAccountId} <> ${t.accountId} and ${t.categoryId} is null
-        else ${t.toAccountId} is null and ${t.categoryId} is not null end`,
+      sql`case
+        when ${t.kind} = 'transfer'
+          then ${t.toAccountId} is not null and ${t.toAccountId} <> ${t.accountId} and ${t.categoryId} is null
+        when ${t.kind} in ('income', 'expense')
+          then ${t.toAccountId} is null and ${t.categoryId} is not null
+        else ${t.toAccountId} is null and ${t.categoryId} is null end
+        and (${t.debtId} is not null) = (${t.kind} in (${sqlList(DEBT_TRANSACTION_KINDS)}))
+        and (${t.loanId} is not null) = (${t.kind} in (${sqlList(LOAN_TRANSACTION_KINDS)}))`,
+    ),
+    check(
+      'transactions_interest_cents_range',
+      sql`case when ${t.kind} in (${sqlList(INTEREST_TRANSACTION_KINDS)})
+        then ${t.interestCents} is not null and ${t.interestCents} between 0 and ${t.amountCents}
+        else ${t.interestCents} is null end`,
     ),
     ...ownRowPolicies('transactions', sql`${t.userId}`),
   ],

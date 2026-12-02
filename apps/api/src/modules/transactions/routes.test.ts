@@ -86,6 +86,10 @@ describe('recording', () => {
       toAccountId: null,
       categoryId: food.id,
       note: 'Almuerzo',
+      debtId: null,
+      loanId: null,
+      interestCents: 0,
+      linkLabel: null,
     })
     const income = await record({
       kind: 'income',
@@ -172,6 +176,10 @@ describe('recording', () => {
       toAccountId: bank.id,
       categoryId: null,
       note: '',
+      debtId: null,
+      loanId: null,
+      interestCents: 0,
+      linkLabel: null,
     })
   })
 

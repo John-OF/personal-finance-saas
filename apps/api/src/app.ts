@@ -11,6 +11,9 @@ import { accountRoutes } from './modules/accounts/routes'
 import { adminRoutes } from './modules/admin/routes'
 import { categoryRoutes } from './modules/categories/routes'
 import { commissionRoutes } from './modules/commission/routes'
+import { contactRoutes } from './modules/contacts/routes'
+import { debtRoutes } from './modules/debts/routes'
+import { loanRoutes } from './modules/loans/routes'
 import { meRoutes } from './modules/profiles/routes'
 import { reportRoutes } from './modules/reports/routes'
 import { transactionRoutes } from './modules/transactions/routes'
@@ -52,6 +55,9 @@ app.route('/api/v1/accounts', accountRoutes)
 app.route('/api/v1/categories', categoryRoutes)
 app.route('/api/v1/transactions', transactionRoutes)
 app.route('/api/v1/reports', reportRoutes)
+app.route('/api/v1/contacts', contactRoutes)
+app.route('/api/v1/debts', debtRoutes)
+app.route('/api/v1/loans', loanRoutes)
 
 app.notFound((c) => {
   if (c.req.path.startsWith('/api/')) return apiError(c, 404, 'not_found', 'Recurso no encontrado.')

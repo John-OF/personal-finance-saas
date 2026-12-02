@@ -20,6 +20,8 @@ import {
 
 const transactionNotFound = (c: Context<AppEnv>) =>
   apiError(c, 404, 'not_found', 'No encontramos ese movimiento.')
+const linkedTransaction = (c: Context<AppEnv>) =>
+  apiError(c, 409, 'linked', 'Este movimiento es de una deuda o un préstamo: cámbialo desde ahí.')
 
 function transactionParam(c: Context<AppEnv>) {
   const transactionId = c.req.param('transactionId')
@@ -50,15 +52,18 @@ export const transactionRoutes = new Hono<AppEnv>()
     const input = c.req.valid('json')
     const errors = await referenceErrors(c.var.db, c.var.userId, input)
     if (errors) return apiError(c, 400, 'validation_error', 'Revisa los datos enviados.', errors)
-    const transaction = await updateTransaction(c.var.db, c.var.userId, transactionId, input)
-    return transaction ? c.json(transaction) : transactionNotFound(c)
+    const result = await updateTransaction(c.var.db, c.var.userId, transactionId, input)
+    if (result === 'not_found') return transactionNotFound(c)
+    if (result === 'linked') return linkedTransaction(c)
+    return c.json(result)
   })
   .delete('/:transactionId', async (c) => {
     const transactionId = transactionParam(c)
-    const deleted = transactionId
+    const result = transactionId
       ? await deleteTransaction(c.var.db, c.var.userId, transactionId)
-      : false
-    return deleted ? c.body(null, 204) : transactionNotFound(c)
+      : 'not_found'
+    if (result === 'linked') return linkedTransaction(c)
+    return result === 'deleted' ? c.body(null, 204) : transactionNotFound(c)
   })
   .post('/:transactionId/restore', async (c) => {
     const transactionId = transactionParam(c)

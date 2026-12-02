@@ -1,4 +1,5 @@
 import {
+  EVERYDAY_TRANSACTION_KINDS,
   isDateKey,
   TRANSACTIONS_PAGE_SIZE,
   type Transaction,
@@ -6,16 +7,39 @@ import {
   type TransactionsQuery,
   type TransactionsResponse,
 } from '@pf/shared'
-import { and, desc, eq, gte, ilike, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm'
 import type { Db } from '../../db/client'
-import { accounts, categories, transactions } from '../../db/schema'
+import { accounts, categories, contacts, debts, loans, transactions } from '../../db/schema'
 import { isUuid } from '../../lib/ids'
 
 // Every query filters by the session user besides row-level security (plan §9.3).
 
 type TransactionRow = typeof transactions.$inferSelect
 
-function toTransaction(row: TransactionRow): Transaction {
+/**
+ * The name of the debt, or of the person a loan was lent to. Explicit names: in selected fields
+ * Drizzle leaves columns unqualified (see accounts/repo.ts).
+ */
+const linkLabel = sql<string | null>`coalesce(
+  (select d.name from ${debts} d where d.user_id = transactions.user_id and d.id = transactions.debt_id),
+  (select c.name from ${loans} l join ${contacts} c on c.user_id = l.user_id and c.id = l.contact_id
+    where l.user_id = transactions.user_id and l.id = transactions.loan_id)
+)`
+
+export function toTransaction(row: TransactionRow, label: string | null = null): Transaction {
   return {
     id: row.id,
     kind: row.kind,
@@ -25,8 +49,52 @@ function toTransaction(row: TransactionRow): Transaction {
     toAccountId: row.toAccountId,
     categoryId: row.categoryId,
     note: row.note,
+    debtId: row.debtId,
+    loanId: row.loanId,
+    interestCents: row.interestCents ?? 0,
+    linkLabel: label,
   }
 }
+
+/** The transaction with its link label, deleted or not; null when it is not the user's. */
+export async function findTransaction(db: Db, userId: string, transactionId: string) {
+  const [found] = await db
+    .select({ row: transactions, label: linkLabel })
+    .from(transactions)
+    .where(and(eq(transactions.userId, userId), eq(transactions.id, transactionId)))
+  return found
+    ? { transaction: toTransaction(found.row, found.label), deleted: found.row.deletedAt !== null }
+    : null
+}
+
+/** Transactions of a debt or a loan that are not deleted, newest first. */
+export async function linkedTransactions(
+  db: Db,
+  userId: string,
+  link: { debtId: string } | { loanId: string },
+  kind: 'debt_payment' | 'loan_collection',
+) {
+  const rows = await db
+    .select({ row: transactions, label: linkLabel })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.userId, userId),
+        'debtId' in link
+          ? eq(transactions.debtId, link.debtId)
+          : eq(transactions.loanId, link.loanId),
+        eq(transactions.kind, kind),
+        isNull(transactions.deletedAt),
+      ),
+    )
+    .orderBy(desc(transactions.date), desc(transactions.createdAt), desc(transactions.id))
+  return rows.map(({ row, label }) => toTransaction(row, label))
+}
+
+/** Only the quick entry's kinds can be edited from /transactions; the rest, from their debt or loan. */
+const isEveryday = inArray(transactions.kind, [...EVERYDAY_TRANSACTION_KINDS])
+/** The money borrowed or lent follows its debt or loan: it is changed or removed from there. */
+const DISBURSEMENT_KINDS = ['debt_disbursement', 'loan_disbursement'] as const
 
 /** The columns of a transaction, with the fields of the other kinds cleared. */
 function columnsOf(input: TransactionInput) {
@@ -127,6 +195,24 @@ function filtersOf(db: Db, userId: string, query: TransactionsQuery) {
               .from(categories)
               .where(and(eq(categories.userId, userId), ilike(categories.name, pattern))),
           ),
+          inArray(
+            transactions.debtId,
+            db
+              .select({ id: debts.id })
+              .from(debts)
+              .where(and(eq(debts.userId, userId), ilike(debts.name, pattern))),
+          ),
+          inArray(
+            transactions.loanId,
+            db
+              .select({ id: loans.id })
+              .from(loans)
+              .innerJoin(
+                contacts,
+                and(eq(contacts.userId, loans.userId), eq(contacts.id, loans.contactId)),
+              )
+              .where(and(eq(loans.userId, userId), ilike(contacts.name, pattern))),
+          ),
         )
       : undefined,
   )
@@ -142,7 +228,11 @@ export async function listTransactions(
   const limit = query.limit ?? TRANSACTIONS_PAGE_SIZE
   const filters = filtersOf(db, userId, query)
   const rows = await db
-    .select({ row: transactions, createdAtText: sql<string>`${transactions.createdAt}::text` })
+    .select({
+      row: transactions,
+      label: linkLabel,
+      createdAtText: sql<string>`${transactions.createdAt}::text`,
+    })
     .from(transactions)
     .where(
       and(
@@ -164,22 +254,28 @@ export async function listTransactions(
 
   let totals: TransactionsResponse['totals'] = null
   if (!cursor) {
-    const sumOf = (kind: string) =>
-      sql<number>`coalesce(sum(${transactions.amountCents}) filter (where ${transactions.kind} = ${kind}), 0)`.mapWith(
+    // Of a debt payment or a loan collection, only the interest is an expense or income.
+    const sumOf = (kind: string, interestKind: string) =>
+      sql<number>`coalesce(sum(${transactions.amountCents}) filter (where ${transactions.kind} = ${kind}), 0)
+        + coalesce(sum(${transactions.interestCents}) filter (where ${transactions.kind} = ${interestKind}), 0)`.mapWith(
         Number,
       )
     const [row] = await db
       .select({
         count: sql<number>`count(*)`.mapWith(Number),
-        incomeCents: sumOf('income'),
-        expenseCents: sumOf('expense'),
+        incomeCents: sumOf('income', 'loan_collection'),
+        expenseCents: sumOf('expense', 'debt_payment'),
       })
       .from(transactions)
       .where(filters)
     totals = row ?? { count: 0, incomeCents: 0, expenseCents: 0 }
   }
 
-  return { transactions: page.map(({ row }) => toTransaction(row)), nextCursor, totals }
+  return {
+    transactions: page.map(({ row, label }) => toTransaction(row, label)),
+    nextCursor,
+    totals,
+  }
 }
 
 export async function createTransaction(db: Db, userId: string, input: TransactionInput) {
@@ -191,13 +287,25 @@ export async function createTransaction(db: Db, userId: string, input: Transacti
   return toTransaction(row)
 }
 
-/** Replaces every field of a transaction that has not been deleted. */
+/** Why a change was not made: no such transaction, or one that belongs to a debt or loan. */
+type Refusal = 'not_found' | 'linked'
+
+/** Whether a live transaction exists; it is then 'linked', since the change matched nothing. */
+async function refusal(db: Db, userId: string, transactionId: string): Promise<Refusal> {
+  const found = await findTransaction(db, userId, transactionId)
+  return found && !found.deleted ? 'linked' : 'not_found'
+}
+
+/**
+ * Replaces every field of a transaction of the quick entry that has not been deleted. Those of
+ * debts and loans are edited from them ('linked').
+ */
 export async function updateTransaction(
   db: Db,
   userId: string,
   transactionId: string,
   input: TransactionInput,
-) {
+): Promise<Transaction | Refusal> {
   const [row] = await db
     .update(transactions)
     .set(columnsOf(input))
@@ -206,14 +314,22 @@ export async function updateTransaction(
         eq(transactions.userId, userId),
         eq(transactions.id, transactionId),
         isNull(transactions.deletedAt),
+        isEveryday,
       ),
     )
     .returning()
-  return row ? toTransaction(row) : null
+  return row ? toTransaction(row) : refusal(db, userId, transactionId)
 }
 
-/** Soft delete (plan §6.1), so that "Deshacer" can restore it. */
-export async function deleteTransaction(db: Db, userId: string, transactionId: string) {
+/**
+ * Soft delete (plan §6.1), so that "Deshacer" can restore it. Payments and collections can go this
+ * way; the money borrowed or lent is removed from its debt or loan ('linked').
+ */
+export async function deleteTransaction(
+  db: Db,
+  userId: string,
+  transactionId: string,
+): Promise<'deleted' | Refusal> {
   const rows = await db
     .update(transactions)
     .set({ deletedAt: sql`now()` })
@@ -222,10 +338,11 @@ export async function deleteTransaction(db: Db, userId: string, transactionId: s
         eq(transactions.userId, userId),
         eq(transactions.id, transactionId),
         isNull(transactions.deletedAt),
+        notInArray(transactions.kind, [...DISBURSEMENT_KINDS]),
       ),
     )
     .returning({ id: transactions.id })
-  return rows.length > 0
+  return rows.length > 0 ? 'deleted' : refusal(db, userId, transactionId)
 }
 
 export async function restoreTransaction(db: Db, userId: string, transactionId: string) {
@@ -239,6 +356,6 @@ export async function restoreTransaction(db: Db, userId: string, transactionId: 
         isNotNull(transactions.deletedAt),
       ),
     )
-    .returning()
-  return row ? toTransaction(row) : null
+    .returning({ id: transactions.id })
+  return row ? ((await findTransaction(db, userId, row.id))?.transaction ?? null) : null
 }

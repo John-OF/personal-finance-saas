@@ -165,9 +165,15 @@ describe('PATCH /api/v1/me/profile', () => {
     ['no modules', { enabledModules: [] }, 'enabledModules', 'Activa al menos un módulo.'],
     [
       'repeated modules',
-      { enabledModules: ['debts', 'debts'] },
+      { enabledModules: ['commission', 'commission'] },
       'enabledModules',
       'Hay módulos repetidos.',
+    ],
+    [
+      'debts without finances',
+      { enabledModules: ['commission', 'debts'] },
+      'enabledModules',
+      'Deudas y préstamos necesita Cuentas y movimientos: actívalo también.',
     ],
   ])('rejects %s with a message for the form', async (_case, body, field, message) => {
     const res = await patchProfile(USER_C, body)

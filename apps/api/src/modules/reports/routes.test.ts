@@ -95,6 +95,9 @@ describe('month summary', () => {
       month: '2026-10',
       incomeCents: 90_000,
       expenseCents: 4_300,
+      debtInterestCents: 0,
+      debtPrincipalCents: 0,
+      loanInterestCents: 0,
       categories: [
         { categoryId: salary.id, kind: 'income', totalCents: 90_000 },
         { categoryId: food.id, kind: 'expense', totalCents: 4_000 },
@@ -108,6 +111,59 @@ describe('month summary', () => {
     })
   })
 
+  it('counts only the interest of debt payments and loan collections', async () => {
+    const bank = await client.json<Account>('POST', '/accounts', USER_A, {
+      name: 'Ahorros',
+      type: 'bank',
+      initialBalanceCents: 0,
+    })
+    const { id: contactId } = await client.json<{ id: string }>('POST', '/contacts', USER_A, {
+      name: 'Ana',
+    })
+    const debt = await client.json<{ id: string }>('POST', '/debts', USER_A, {
+      name: 'Préstamo',
+      type: 'bank_loan',
+      openingBalanceCents: 100_000,
+      openingDate: '2026-12-01',
+      annualRateBp: 1200,
+      installmentCents: 10_000,
+      paymentFrequency: 'monthly',
+      disbursementAccountId: bank.id,
+    })
+    await client.json('POST', `/debts/${debt.id}/payments`, USER_A, {
+      date: '2026-12-05',
+      amountCents: 10_000,
+      interestCents: 1_000,
+      accountId: bank.id,
+    })
+    const loan = await client.json<{ id: string }>('POST', '/loans', USER_A, {
+      contactId,
+      amountCents: 20_000,
+      date: '2026-12-02',
+      accountId: bank.id,
+    })
+    await client.json('POST', `/loans/${loan.id}/collections`, USER_A, {
+      date: '2026-12-05',
+      amountCents: 5_500,
+      interestCents: 500,
+      accountId: bank.id,
+    })
+
+    expect(
+      await client.json<MonthSummary>('GET', '/reports/summary?month=2026-12', USER_A),
+    ).toEqual({
+      month: '2026-12',
+      incomeCents: 500,
+      expenseCents: 1_000,
+      debtInterestCents: 1_000,
+      debtPrincipalCents: 9_000,
+      loanInterestCents: 500,
+      categories: [],
+      // Borrowing and lending on the 1st and 2nd are neither income nor expense.
+      days: [{ date: '2026-12-05', incomeCents: 500, expenseCents: 1_000 }],
+    })
+  })
+
   it('is empty for a month without transactions', async () => {
     expect(
       await client.json<MonthSummary>('GET', '/reports/summary?month=2020-02', USER_A),
@@ -115,6 +171,9 @@ describe('month summary', () => {
       month: '2020-02',
       incomeCents: 0,
       expenseCents: 0,
+      debtInterestCents: 0,
+      debtPrincipalCents: 0,
+      loanInterestCents: 0,
       categories: [],
       days: [],
     })
