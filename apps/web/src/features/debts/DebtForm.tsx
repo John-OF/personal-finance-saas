@@ -11,13 +11,13 @@ import {
   type PaymentFrequency,
 } from '@pf/shared'
 import { useState, type FormEvent } from 'react'
-import { FormAlert, SubmitButton, TextField } from '../../components/ui/form'
+import { FormAlert, SelectField, SubmitButton, TextField } from '../../components/ui/form'
 import { amountText } from '../../lib/labels'
 import { useMoney } from '../../lib/use-money'
 import { describeFailure, type FieldErrors } from '../auth/submit'
 import { secondaryButton, useDebts } from './debts-context'
-import { ContactPicker, SelectField } from './fields'
-import { accountChoices, readAmount, readRate } from './form-values'
+import { accountChoices, readAmount, readRate } from '../../lib/form-values'
+import { ContactPicker } from './fields'
 import { DEBT_TYPE_LABELS, FREQUENCY_LABELS, rateText } from './labels'
 
 /**

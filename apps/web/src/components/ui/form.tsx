@@ -1,4 +1,5 @@
 import type { InputHTMLAttributes, ReactNode } from 'react'
+import { selectClass } from './styles'
 
 export function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -31,6 +32,45 @@ export function TextField({ label, name, errors, ...input }: TextFieldProps) {
       />
       {invalid && (
         <span id={errorId} className="text-destructive">
+          {errors?.[0]}
+        </span>
+      )}
+    </label>
+  )
+}
+
+/** Labelled select that shows its validation messages, like TextField. */
+export function SelectField({
+  label,
+  name,
+  value,
+  onChange,
+  errors,
+  children,
+}: {
+  label: string
+  name: string
+  value: string
+  onChange: (value: string) => void
+  errors?: string[] | undefined
+  children: ReactNode
+}) {
+  const invalid = Boolean(errors?.length)
+  return (
+    <label className="flex min-w-0 flex-col gap-1 text-sm">
+      {label}
+      <select
+        name={name}
+        value={value}
+        aria-invalid={invalid}
+        aria-describedby={invalid ? `${name}-error` : undefined}
+        onChange={(e) => onChange(e.target.value)}
+        className={selectClass}
+      >
+        {children}
+      </select>
+      {invalid && (
+        <span id={`${name}-error`} className="text-destructive">
           {errors?.[0]}
         </span>
       )}

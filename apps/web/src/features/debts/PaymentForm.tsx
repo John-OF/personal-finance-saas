@@ -1,14 +1,13 @@
 import { addDays, isDateKey, TRANSACTION_NOTE_MAX_LENGTH, type Transaction } from '@pf/shared'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { FormAlert, SubmitButton, TextField } from '../../components/ui/form'
+import { FormAlert, SelectField, SubmitButton, TextField } from '../../components/ui/form'
 import { amountText, longDate } from '../../lib/labels'
 import { useMoney } from '../../lib/use-money'
 import { describeFailure, type FieldErrors } from '../auth/submit'
 import { defaultAccountId, rememberAccount } from '../finances/remembered-account'
 import { secondaryButton, useDebts } from './debts-context'
-import { SelectField } from './fields'
-import { accountChoices, readAmount } from './form-values'
+import { accountChoices, readAmount } from '../../lib/form-values'
 
 export interface PaymentValues {
   date: string

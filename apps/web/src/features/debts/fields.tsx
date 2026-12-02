@@ -1,48 +1,10 @@
 import type { Contact } from '@pf/shared'
-import { useState, type ReactNode } from 'react'
-import { TextField } from '../../components/ui/form'
+import { useState } from 'react'
+import { SelectField, TextField } from '../../components/ui/form'
 import { useToast } from '../../components/ui/toast-context'
 import { describeFailure, type FieldErrors } from '../auth/submit'
 import { debtsApi } from './api'
-import { secondaryButton, selectClass } from './debts-context'
-
-export function SelectField({
-  label,
-  name,
-  value,
-  onChange,
-  errors,
-  children,
-}: {
-  label: string
-  name: string
-  value: string
-  onChange: (value: string) => void
-  errors?: string[] | undefined
-  children: ReactNode
-}) {
-  const invalid = Boolean(errors?.length)
-  return (
-    <label className="flex min-w-0 flex-col gap-1 text-sm">
-      {label}
-      <select
-        name={name}
-        value={value}
-        aria-invalid={invalid}
-        aria-describedby={invalid ? `${name}-error` : undefined}
-        onChange={(e) => onChange(e.target.value)}
-        className={selectClass}
-      >
-        {children}
-      </select>
-      {invalid && (
-        <span id={`${name}-error`} className="text-destructive">
-          {errors?.[0]}
-        </span>
-      )}
-    </label>
-  )
-}
+import { secondaryButton } from './debts-context'
 
 const NEW = 'new'
 

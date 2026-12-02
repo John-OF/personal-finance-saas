@@ -10,7 +10,7 @@ import {
 import { useMemo, useState } from 'react'
 import { useMoney } from '../../lib/use-money'
 import { cardClass } from './debts-context'
-import { readAmount } from './form-values'
+import { readAmount } from '../../lib/form-values'
 import { monthsText, percentText } from './labels'
 
 const STRATEGY_TEXTS: Record<DebtStrategy, { label: string; hint: string }> = {
